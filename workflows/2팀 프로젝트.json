@@ -1,0 +1,460 @@
+{
+  "name": "2팀 프로젝트",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -304,
+        288
+      ],
+      "id": "f09c74d4-67d1-4637-b84b-76a8c5641611",
+      "name": "매일 아침 7시 실행",
+      "notes": "지정된 시간(아침 9시)에 플로우를 자동으로 시작합니다."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9a78787a-ed62-4c9c-898c-9dbbb337dc72",
+              "leftValue": "={{ $now.weekday }}",
+              "rightValue": 6,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -144,
+        752
+      ],
+      "id": "976ed549-bb4f-4bf7-b10d-920f149004ce",
+      "name": "주말 제외 실행",
+      "notes": "주말은 건너뛰고 평일(월~금)에만 실행하도록 필터링합니다."
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        96,
+        768
+      ],
+      "id": "2573f054-7f68-4f35-b1ca-00f61d2fb759",
+      "name": "주말 (주말 휴식)",
+      "notes": "주말일 경우 아무 동작 없이 안전하게 플로우를 종료합니다."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 20,
+        "filters": {
+          "readStatus": "unread",
+          "receivedAfter": "={{$now.minus({days:1}).toFormat('yyyy-MM-dd')}}",
+          "receivedBefore": "={{$now.toFormat('yyyy-MM-dd')}}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -112,
+        288
+      ],
+      "id": "7dc7f5ac-c12a-4dac-9589-f9a210d6909c",
+      "name": "밤사이 도착한 메일 수집",
+      "webhookId": "33bc4119-2847-4e05-bf24-d553b884470a",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "phbBVR7lFu1MJSCo",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FSeoul",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        80,
+        288
+      ],
+      "id": "52735002-bb8d-42e7-aa00-9254dd4aa57b",
+      "name": "서울 날씨 데이터 수집",
+      "notes": "오늘의 기온, 습도 등 실시간 날씨 정보를 가져옵니다."
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. 메일 데이터 가져오기\nconst emails = $('밤사이 도착한 메일 수집').all();\n\n// 2. 날씨 데이터 가져오기\nconst weatherData = $('서울 날씨 데이터 수집').first().json;\n\n// 3. 뉴스 데이터 가져오기\nconst newsText = $('뉴스 데이터 정리').first().json.promptData;\n\n// 4. 메일 데이터 하나의 텍스트로 합치기\nlet combinedEmails = \"\";\n\nif (emails.length === 0 || !emails[0].json.id) {\n  combinedEmails = \"오늘은 새로 도착한 주요 메일이 없습니다.\";\n} else {\n  for (let i = 0; i < emails.length; i++) {\n    const mail = emails[i].json;\n\n    const subject = mail.subject || \"제목 없음\";\n    const snippet = (mail.snippet || \"내용 없음\").slice(0, 150);\n    const from = mail.from || \"발신자 정보 없음\";\n\n    const attachments = mail.attachments || [];\n    let attachmentText = \"첨부파일 없음\";\n\n    if (attachments.length > 0) {\n      const attachmentNames = attachments\n        .map(file => file.filename || file.name || \"파일명 없음\")\n        .join(\", \");\n\n      attachmentText = `첨부파일 있음: ${attachmentNames}`;\n    }\n\n    combinedEmails += `[메일 ${i + 1}]\n제목: ${subject}\n발신자: ${from}\n미리보기: ${snippet}\n${attachmentText}\n\n`;\n  }\n}\n\n// 5. 날씨 코드 해석\nconst weatherCodeMap = {\n  0: \"맑음\",\n  1: \"대체로 맑음\",\n  2: \"부분적으로 흐림\",\n  3: \"흐림\",\n  45: \"안개\",\n  48: \"서리 안개\",\n  51: \"약한 이슬비\",\n  53: \"이슬비\",\n  55: \"강한 이슬비\",\n  61: \"약한 비\",\n  63: \"비\",\n  65: \"강한 비\",\n  71: \"약한 눈\",\n  73: \"눈\",\n  75: \"강한 눈\",\n  80: \"약한 소나기\",\n  81: \"소나기\",\n  82: \"강한 소나기\",\n  95: \"뇌우\"\n};\n\nconst current = weatherData.current || {};\n\nconst weatherText = `\n현재 기온: ${current.temperature_2m}℃\n습도: ${current.relative_humidity_2m}%\n날씨 상태: ${weatherCodeMap[current.weather_code] || \"알 수 없음\"}\n`;\n\n// 6. 다음 노드로 전달\nreturn [\n  {\n    json: {\n      weatherRawData: weatherText,\n      emailText: combinedEmails,\n      newsText: newsText,\n      emailCount: emails.length\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        304
+      ],
+      "id": "68bbe791-2c0a-43a7-b213-525c25896fa1",
+      "name": "데이터 병합",
+      "notes": "메일과 날씨 데이터를 AI가 읽기 좋게 하나의 텍스트로 합칩니다."
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=오늘 날짜는 {{ $now.setZone('Asia/Seoul').setLocale('ko').toFormat('M월 d일 cccc') }}이야.\n이 날짜를 활용해서 \"<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\"로 정확하게 시작해 줘.\n\n다음 정보를 기반으로 Telegram HTML 뉴스레터 형식의 아침 브리핑을 작성해줘.\n\n규칙:\n1. 중요한 제목은 반드시 <b>태그</b>로 강조해.\n2. 모바일에서 읽기 쉽도록 문단 사이에 줄바꿈을 충분히 넣어.\n3. 날씨, 주요 메일, 첨부파일, 주요 뉴스를 구역별로 나눠.\n4. Telegram HTML에서 지원하지 않는 복잡한 태그는 쓰지 마.\n5. 사용 가능한 HTML 태그는 <b>, <i>, <u>, <code>만 사용하고, 그 외 HTML 태그는 절대 사용하지 마.\n6. 메일이 없으면 \"오늘은 새로 도착한 주요 메일이 없습니다.\"라고 작성해.\n7. 출력에는 <br>, <p>, <div>, <span>, <a> 태그를 절대 사용하지 마. 줄바꿈은 반드시 실제 엔터로만 처리해.\n8.뉴스 데이터에 포함된 모든 뉴스를 빠짐없이 작성해.\n뉴스가 10개라면 반드시 1번부터 10번까지 모두 작성해.\n임의로 3개만 선별하거나 생략하지 마.\n\n형식은 아래처럼 맞춰줘.\n\n<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\n\n━━━━━━━━━━━━━━\n\n<b>🌤 오늘의 날씨</b>\n현재 기온:\n날씨 상태:\n습도:\n외출 조언:\n\n━━━━━━━━━━━━━━\n\n<b>📌 오늘의 주요 이메일</b>\n1.\n제목:\n요약:\n첨부파일:\n\n2.\n제목:\n요약:\n첨부파일:\n\n━━━━━━━━━━━━━━\n\n<b>📰 오늘의 주요 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n2.\n제목:\n요약:\n링크:\n\n<i>AI Email Assistant</i>\n\n[오늘의 날씨 데이터]\n{{ $json.weatherRawData }}\n\n[오늘의 주요 이메일]\n{{ $json.emailText }}\n\n[오늘의 뉴스 데이터]\n{{ $json.newsText }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        304
+      ],
+      "id": "4646d1a2-1019-453c-bf4f-156574573d63",
+      "name": "AI로 메일 요약",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "gJuoygJO8b5dAmUp",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "notes": "날씨 정보와 요약된 메일 소식을 포함하여 브리핑을 생성합니다."
+    },
+    {
+      "parameters": {
+        "chatId": "-1003732812717",
+        "text": "=={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1408,
+        304
+      ],
+      "id": "da44f7b8-2995-463f-9896-8c7cdf98c3b5",
+      "name": "텔레그램으로 뉴스레터 전송",
+      "webhookId": "b30e1af8-d4c9-49f4-a4df-c31187b41865",
+      "credentials": {
+        "telegramApi": {
+          "id": "mJ3x5rvWMuJdChpe",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "완성된 아침 브리핑을 스마트폰 텔레그램으로 전송합니다."
+    },
+    {
+      "parameters": {
+        "url": "https://openapi.naver.com/v1/search/news.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "경제"
+            },
+            {
+              "name": "display",
+              "value": "5"
+            },
+            {
+              "name": "sort",
+              "value": "sim"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Naver-Client-Id",
+              "value": "omgg589HKliu9sRGTw5x"
+            },
+            {
+              "name": "X-Naver-Client-Secret",
+              "value": "pHM3GQTjtK"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        256,
+        368
+      ],
+      "id": "1bb01789-a0c0-427f-9413-33d356f4ae4b",
+      "name": "경제 뉴스 API"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        304
+      ],
+      "id": "a7f24e74-b3f9-4718-8d63-94fe8816a9cd",
+      "name": "뉴스 병합"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. 뉴스 데이터를 저장할 빈 문자열 생성\n// Gemini가 최종 뉴스레터 형식을 만들기 때문에\n// 여기서는 \"데이터 정리\"만 수행\nlet resultText = \"\";\n\n// 2. 뉴스 번호 카운트 변수\nlet count = 0;\n\n// 3. Merge 노드에서 넘어온 모든 뉴스 데이터 순회\n// (사회 뉴스 + 경제 뉴스)\nfor (const inputItem of $input.all()) {\n\n  // 네이버 뉴스 API의 items 배열 가져오기\n  const articles = inputItem.json.items || [];\n\n  // 4. 각 뉴스 기사 하나씩 처리\n  articles.forEach((item) => {\n\n    // 뉴스 번호 증가\n    count++;\n\n    // 5. 제목 HTML 태그 제거\n    // 네이버 뉴스 API는 <b>태그 등이 포함되어 옴\n    const cleanTitle = (item.title || \"\")\n      .replace(/(<([^>]+)>)/gi, \"\")\n      .replace(/&quot;/g, '\"');\n\n    // 6. 뉴스 설명 HTML 태그 제거\n    const cleanDesc = (item.description || \"\")\n      .replace(/(<([^>]+)>)/gi, \"\")\n      .replace(/&quot;/g, '\"');\n\n    // 7. AI가 읽기 쉬운 형태로 텍스트 조립\n    resultText += `[뉴스 ${count}]\n제목: ${cleanTitle}\n요약: ${cleanDesc}\n링크: ${item.link}\n\n`;\n  });\n}\n\n// 8. 다음 노드(Gemini)로 전달\nreturn [\n  {\n    json: {\n\n      // 총 뉴스 개수\n      totalFound: count,\n\n      // 정리된 뉴스 데이터\n      promptData: resultText\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        304
+      ],
+      "id": "09f7a227-e1bf-46fd-b1a0-5b43081b0ec7",
+      "name": "뉴스 데이터 정리"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gemini가 생성한 텍스트 가져오기\nconst text = $json.content.parts[0].text || \"\";\n\n// Telegram이 지원하지 않는 HTML 태그 제거\nconst cleanedText = text\n  .replace(/<br\\s*\\/?>/gi, \"\\n\")\n  .replace(/<\\/br>/gi, \"\\n\")\n  .replace(/<p>/gi, \"\\n\")\n  .replace(/<\\/p>/gi, \"\\n\")\n  .replace(/<div>/gi, \"\\n\")\n  .replace(/<\\/div>/gi, \"\\n\")\n  .replace(/<span[^>]*>/gi, \"\")\n  .replace(/<\\/span>/gi, \"\");\n\n// 다음 노드로 전달\nreturn [\n  {\n    json: {\n      text: cleanedText\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        304
+      ],
+      "id": "4b7ab2e5-fece-4f58-b05e-1d64556fe9fd",
+      "name": "텔레그램 오류 방지"
+    },
+    {
+      "parameters": {
+        "url": "https://openapi.naver.com/v1/search/news.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "사회"
+            },
+            {
+              "name": "display",
+              "value": "5"
+            },
+            {
+              "name": "sort",
+              "value": "sim"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Naver-Client-Id",
+              "value": "omgg589HKliu9sRGTw5x"
+            },
+            {
+              "name": "X-Naver-Client-Secret",
+              "value": "pHM3GQTjtK"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        256,
+        208
+      ],
+      "id": "b1355d8f-ede0-4b6a-8767-d539e1d1bdef",
+      "name": "사회 뉴스 API"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "매일 아침 7시 실행": {
+      "main": [
+        [
+          {
+            "node": "밤사이 도착한 메일 수집",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "주말 제외 실행": {
+      "main": [
+        [],
+        [
+          {
+            "node": "주말 (주말 휴식)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "밤사이 도착한 메일 수집": {
+      "main": [
+        [
+          {
+            "node": "서울 날씨 데이터 수집",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "서울 날씨 데이터 수집": {
+      "main": [
+        [
+          {
+            "node": "사회 뉴스 API",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "경제 뉴스 API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "데이터 병합": {
+      "main": [
+        [
+          {
+            "node": "AI로 메일 요약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI로 메일 요약": {
+      "main": [
+        [
+          {
+            "node": "텔레그램 오류 방지",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "경제 뉴스 API": {
+      "main": [
+        [
+          {
+            "node": "뉴스 병합",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "뉴스 병합": {
+      "main": [
+        [
+          {
+            "node": "뉴스 데이터 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "뉴스 데이터 정리": {
+      "main": [
+        [
+          {
+            "node": "데이터 병합",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "텔레그램 오류 방지": {
+      "main": [
+        [
+          {
+            "node": "텔레그램으로 뉴스레터 전송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "사회 뉴스 API": {
+      "main": [
+        [
+          {
+            "node": "뉴스 병합",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Seoul",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "9ad00241-8071-4806-afe3-be2e5c133ce6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dd98064b96a5a6b284827045bc253f1e9cd437cbf0833ef8297e1fe8ac137a0e"
+  },
+  "id": "2yHiAgV5swNJAa8L",
+  "tags": []
+}
