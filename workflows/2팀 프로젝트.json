@@ -22,46 +22,12 @@
       "notes": "지정된 시간(아침 9시)에 플로우를 자동으로 시작합니다."
     },
     {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "9a78787a-ed62-4c9c-898c-9dbbb337dc72",
-              "leftValue": "={{ $now.weekday }}",
-              "rightValue": 6,
-              "operator": {
-                "type": "number",
-                "operation": "lt"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        -144,
-        752
-      ],
-      "id": "976ed549-bb4f-4bf7-b10d-920f149004ce",
-      "name": "주말 제외 실행",
-      "notes": "주말은 건너뛰고 평일(월~금)에만 실행하도록 필터링합니다."
-    },
-    {
       "parameters": {},
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        96,
-        768
+        48,
+        480
       ],
       "id": "2573f054-7f68-4f35-b1ca-00f61d2fb759",
       "name": "주말 (주말 휴식)",
@@ -72,16 +38,14 @@
         "operation": "getAll",
         "limit": 20,
         "filters": {
-          "readStatus": "unread",
-          "receivedAfter": "={{$now.minus({days:1}).toFormat('yyyy-MM-dd')}}",
-          "receivedBefore": "={{$now.toFormat('yyyy-MM-dd')}}"
+          "readStatus": "unread"
         }
       },
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        -112,
-        288
+        48,
+        272
       ],
       "id": "7dc7f5ac-c12a-4dac-9589-f9a210d6909c",
       "name": "밤사이 도착한 메일 수집",
@@ -104,22 +68,23 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        80,
-        288
+        240,
+        272
       ],
       "id": "52735002-bb8d-42e7-aa00-9254dd4aa57b",
       "name": "서울 날씨 데이터 수집",
+      "retryOnFail": true,
       "notes": "오늘의 기온, 습도 등 실시간 날씨 정보를 가져옵니다."
     },
     {
       "parameters": {
-        "jsCode": "// 1. 메일 데이터 가져오기\nconst emails = $('밤사이 도착한 메일 수집').all();\n\n// 2. 날씨 데이터 가져오기\nconst weatherData = $('서울 날씨 데이터 수집').first().json;\n\n// 3. 뉴스 데이터 가져오기\nconst newsText = $('뉴스 데이터 정리').first().json.promptData;\n\n// 4. 메일 데이터 하나의 텍스트로 합치기\nlet combinedEmails = \"\";\n\nif (emails.length === 0 || !emails[0].json.id) {\n  combinedEmails = \"오늘은 새로 도착한 주요 메일이 없습니다.\";\n} else {\n  for (let i = 0; i < emails.length; i++) {\n    const mail = emails[i].json;\n\n    const subject = mail.subject || \"제목 없음\";\n    const snippet = (mail.snippet || \"내용 없음\").slice(0, 150);\n    const from = mail.from || \"발신자 정보 없음\";\n\n    const attachments = mail.attachments || [];\n    let attachmentText = \"첨부파일 없음\";\n\n    if (attachments.length > 0) {\n      const attachmentNames = attachments\n        .map(file => file.filename || file.name || \"파일명 없음\")\n        .join(\", \");\n\n      attachmentText = `첨부파일 있음: ${attachmentNames}`;\n    }\n\n    combinedEmails += `[메일 ${i + 1}]\n제목: ${subject}\n발신자: ${from}\n미리보기: ${snippet}\n${attachmentText}\n\n`;\n  }\n}\n\n// 5. 날씨 코드 해석\nconst weatherCodeMap = {\n  0: \"맑음\",\n  1: \"대체로 맑음\",\n  2: \"부분적으로 흐림\",\n  3: \"흐림\",\n  45: \"안개\",\n  48: \"서리 안개\",\n  51: \"약한 이슬비\",\n  53: \"이슬비\",\n  55: \"강한 이슬비\",\n  61: \"약한 비\",\n  63: \"비\",\n  65: \"강한 비\",\n  71: \"약한 눈\",\n  73: \"눈\",\n  75: \"강한 눈\",\n  80: \"약한 소나기\",\n  81: \"소나기\",\n  82: \"강한 소나기\",\n  95: \"뇌우\"\n};\n\nconst current = weatherData.current || {};\n\nconst weatherText = `\n현재 기온: ${current.temperature_2m}℃\n습도: ${current.relative_humidity_2m}%\n날씨 상태: ${weatherCodeMap[current.weather_code] || \"알 수 없음\"}\n`;\n\n// 6. 다음 노드로 전달\nreturn [\n  {\n    json: {\n      weatherRawData: weatherText,\n      emailText: combinedEmails,\n      newsText: newsText,\n      emailCount: emails.length\n    }\n  }\n];"
+        "jsCode": "// 1. 메일 데이터 가져오기\nconst emails = $('밤사이 도착한 메일 수집').all();\n\n// 2. 날씨 데이터 가져오기\nconst weatherData = $('서울 날씨 데이터 수집').first().json;\n\n// 3. 뉴스 데이터 가져오기\nconst newsText = $('뉴스 데이터 정리').first().json.promptData;\n\n// 4. 메일 데이터 하나의 텍스트로 합치기\nlet combinedEmails = \"\";\n\nif (emails.length === 0 || !emails[0].json.id) {\n  combinedEmails = \"오늘은 새로 도착한 주요 메일이 없습니다.\";\n} else {\n  for (let i = 0; i < emails.length; i++) {\n    const mail = emails[i].json;\n\n    // 메일 제목\nconst subject = mail.Subject || mail.subject || \"제목 없음\";\n\n// 발신자 정보\nconst from = mail.From || mail.from || \"발신자 정보 없음\";\n\n// 메일 내용 가져오기\n// Gmail 노드 설정에 따라 textPlain, textHtml, body, snippet 중 하나로 들어올 수 있음\nconst body =\n  mail.textPlain ||\n  mail.text ||\n  mail.body ||\n  mail.html ||\n  mail.textHtml ||\n  mail.snippet ||\n  \"내용 없음\";\n\n// 메일 텍스트 조립\ncombinedEmails += `[메일 ${i + 1}]\n제목: ${subject}\n발신자: ${from}\n내용: ${body}\n\n`;\n  }\n}\n\n// 5. 날씨 코드 해석\nconst weatherCodeMap = {\n  0: \"맑음\",\n  1: \"대체로 맑음\",\n  2: \"부분적으로 흐림\",\n  3: \"흐림\",\n  45: \"안개\",\n  48: \"서리 안개\",\n  51: \"약한 이슬비\",\n  53: \"이슬비\",\n  55: \"강한 이슬비\",\n  61: \"약한 비\",\n  63: \"비\",\n  65: \"강한 비\",\n  71: \"약한 눈\",\n  73: \"눈\",\n  75: \"강한 눈\",\n  80: \"약한 소나기\",\n  81: \"소나기\",\n  82: \"강한 소나기\",\n  95: \"뇌우\"\n};\n\nconst current = weatherData.current || {};\n\n// 6. 날씨 텍스트 생성\nconst weatherText = `\n현재 기온: ${current.temperature_2m}℃\n습도: ${current.relative_humidity_2m}%\n날씨 상태: ${weatherCodeMap[current.weather_code] || \"알 수 없음\"}\n`;\n\n// 7. 다음 노드로 전달\nreturn [\n  {\n    json: {\n      weatherRawData: weatherText,\n      emailText: combinedEmails,\n      newsText: newsText,\n      emailCount: emails.length\n    }\n  }\n];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        784,
-        304
+        944,
+        288
       ],
       "id": "68bbe791-2c0a-43a7-b213-525c25896fa1",
       "name": "데이터 병합",
@@ -136,7 +101,7 @@
         "messages": {
           "values": [
             {
-              "content": "=오늘 날짜는 {{ $now.setZone('Asia/Seoul').setLocale('ko').toFormat('M월 d일 cccc') }}이야.\n이 날짜를 활용해서 \"<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\"로 정확하게 시작해 줘.\n\n다음 정보를 기반으로 Telegram HTML 뉴스레터 형식의 아침 브리핑을 작성해줘.\n\n규칙:\n1. 중요한 제목은 반드시 <b>태그</b>로 강조해.\n2. 모바일에서 읽기 쉽도록 문단 사이에 줄바꿈을 충분히 넣어.\n3. 날씨, 주요 메일, 첨부파일, 주요 뉴스를 구역별로 나눠.\n4. Telegram HTML에서 지원하지 않는 복잡한 태그는 쓰지 마.\n5. 사용 가능한 HTML 태그는 <b>, <i>, <u>, <code>만 사용하고, 그 외 HTML 태그는 절대 사용하지 마.\n6. 메일이 없으면 \"오늘은 새로 도착한 주요 메일이 없습니다.\"라고 작성해.\n7. 출력에는 <br>, <p>, <div>, <span>, <a> 태그를 절대 사용하지 마. 줄바꿈은 반드시 실제 엔터로만 처리해.\n8.뉴스 데이터에 포함된 모든 뉴스를 빠짐없이 작성해.\n뉴스가 10개라면 반드시 1번부터 10번까지 모두 작성해.\n임의로 3개만 선별하거나 생략하지 마.\n\n형식은 아래처럼 맞춰줘.\n\n<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\n\n━━━━━━━━━━━━━━\n\n<b>🌤 오늘의 날씨</b>\n현재 기온:\n날씨 상태:\n습도:\n외출 조언:\n\n━━━━━━━━━━━━━━\n\n<b>📌 오늘의 주요 이메일</b>\n1.\n제목:\n요약:\n첨부파일:\n\n2.\n제목:\n요약:\n첨부파일:\n\n━━━━━━━━━━━━━━\n\n<b>📰 오늘의 주요 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n2.\n제목:\n요약:\n링크:\n\n<i>AI Email Assistant</i>\n\n[오늘의 날씨 데이터]\n{{ $json.weatherRawData }}\n\n[오늘의 주요 이메일]\n{{ $json.emailText }}\n\n[오늘의 뉴스 데이터]\n{{ $json.newsText }}"
+              "content": "=오늘 날짜는 {{ $now.setZone('Asia/Seoul').setLocale('ko').toFormat('M월 d일 cccc') }}이야.\n이 날짜를 활용해서 \"<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\"로 정확하게 시작해 줘.\n\n다음 정보를 기반으로 Telegram HTML 뉴스레터 형식의 아침 브리핑을 작성해줘.\n\n규칙:\n1. 중요한 제목은 반드시 <b>태그</b>로 강조해.\n2. 모바일에서 읽기 쉽도록 문단 사이에 줄바꿈을 충분히 넣어.\n3. 날씨, 주요 메일, 주요 뉴스를 구역별로 나눠.\n4. Telegram HTML에서 지원하지 않는 복잡한 태그는 쓰지 마.\n5. 사용 가능한 HTML 태그는 <b>, <i>, <u>, <code>만 사용하고, 그 외 HTML 태그는 절대 사용하지 마.\n6. 출력에는 <br>, <p>, <div>, <span>, <a> 태그를 절대 사용하지 마. 줄바꿈은 반드시 실제 엔터로만 처리해.\n7. 메일이 없으면 \"오늘은 새로 도착한 주요 메일이 없습니다.\"라고 작성해.\n8. 뉴스 데이터에서 제목이나 내용이 거의 같은 중복 기사는 하나로 합쳐서 작성해.\n9. 사회 뉴스 3개, 경제 뉴스 3개를 각각 구분해서 작성해.\n10. 각 뉴스에는 제목, 요약, 링크를 반드시 포함해.\n11. 전체 응답은 3500자 이내로 작성해.\n\n형식은 아래처럼 맞춰줘.\n\n<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\n\n━━━━━━━━━━━━━━\n\n<b>🌤 오늘의 날씨</b>\n현재 기온:\n날씨 상태:\n습도:\n외출 조언:\n\n━━━━━━━━━━━━━━\n\n<b>📌 오늘의 주요 이메일</b>\n1.\n제목:\n요약:\n\n━━━━━━━━━━━━━━\n\n<b>📰 오늘의 사회 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n━━━━━━━━━━━━━━\n\n<b>💰 오늘의 경제 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n━━━━━━━━━━━━━━\n\n<i>AI Email Assistant</i>\n\n[오늘의 날씨 데이터]\n{{ $json.weatherRawData }}\n\n[오늘의 주요 이메일]\n{{ $json.emailText }}\n\n[오늘의 뉴스 데이터]\n{{ $json.newsText }}"
             }
           ]
         },
@@ -146,8 +111,8 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1.1,
       "position": [
-        944,
-        304
+        1104,
+        288
       ],
       "id": "4646d1a2-1019-453c-bf4f-156574573d63",
       "name": "AI로 메일 요약",
@@ -171,8 +136,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1408,
-        304
+        1600,
+        288
       ],
       "id": "da44f7b8-2995-463f-9896-8c7cdf98c3b5",
       "name": "텔레그램으로 뉴스레터 전송",
@@ -223,8 +188,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        256,
-        368
+        416,
+        352
       ],
       "id": "1bb01789-a0c0-427f-9413-33d356f4ae4b",
       "name": "경제 뉴스 API"
@@ -234,8 +199,8 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.2,
       "position": [
-        448,
-        304
+        608,
+        288
       ],
       "id": "a7f24e74-b3f9-4718-8d63-94fe8816a9cd",
       "name": "뉴스 병합"
@@ -247,8 +212,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        624,
-        304
+        784,
+        288
       ],
       "id": "09f7a227-e1bf-46fd-b1a0-5b43081b0ec7",
       "name": "뉴스 데이터 정리"
@@ -260,8 +225,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1248,
-        304
+        1408,
+        288
       ],
       "id": "4b7ab2e5-fece-4f58-b05e-1d64556fe9fd",
       "name": "텔레그램 오류 방지"
@@ -304,11 +269,45 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        256,
-        208
+        416,
+        192
       ],
       "id": "b1355d8f-ede0-4b6a-8767-d539e1d1bdef",
       "name": "사회 뉴스 API"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9a78787a-ed62-4c9c-898c-9dbbb337dc72",
+              "leftValue": "={{ $now.weekday }}",
+              "rightValue": 6,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -160,
+        288
+      ],
+      "id": "976ed549-bb4f-4bf7-b10d-920f149004ce",
+      "name": "주말 제외 실행",
+      "notes": "주말은 건너뛰고 평일(월~금)에만 실행하도록 필터링합니다."
     }
   ],
   "pinData": {},
@@ -317,19 +316,7 @@
       "main": [
         [
           {
-            "node": "밤사이 도착한 메일 수집",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "주말 제외 실행": {
-      "main": [
-        [],
-        [
-          {
-            "node": "주말 (주말 휴식)",
+            "node": "주말 제외 실행",
             "type": "main",
             "index": 0
           }
@@ -439,6 +426,24 @@
           }
         ]
       ]
+    },
+    "주말 제외 실행": {
+      "main": [
+        [
+          {
+            "node": "밤사이 도착한 메일 수집",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "주말 (주말 휴식)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -450,7 +455,7 @@
     "timezone": "Asia/Seoul",
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "9ad00241-8071-4806-afe3-be2e5c133ce6",
+  "versionId": "400bbea7-b610-4b52-8417-0a87eee5fc19",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "dd98064b96a5a6b284827045bc253f1e9cd437cbf0833ef8297e1fe8ac137a0e"
