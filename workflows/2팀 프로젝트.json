@@ -36,7 +36,7 @@
     {
       "parameters": {
         "operation": "getAll",
-        "limit": 20,
+        "limit": 10,
         "filters": {
           "readStatus": "unread"
         }
@@ -44,7 +44,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        48,
+        32,
         272
       ],
       "id": "7dc7f5ac-c12a-4dac-9589-f9a210d6909c",
@@ -62,13 +62,19 @@
       "parameters": {
         "url": "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FSeoul",
         "options": {
-          "timeout": 30000
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          },
+          "timeout": 10000
         }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        240,
+        208,
         272
       ],
       "id": "52735002-bb8d-42e7-aa00-9254dd4aa57b",
@@ -78,12 +84,12 @@
     },
     {
       "parameters": {
-        "jsCode": "// 1. 메일 데이터 가져오기\nconst emails = $('밤사이 도착한 메일 수집').all();\n\n// 2. 날씨 데이터 가져오기\nconst weatherData = $('서울 날씨 데이터 수집').first().json;\n\n// 3. 뉴스 데이터 가져오기\nconst newsText = $('뉴스 데이터 정리').first().json.promptData;\n\n// 4. 메일 데이터 하나의 텍스트로 합치기\nlet combinedEmails = \"\";\n\nif (emails.length === 0 || !emails[0].json.id) {\n  combinedEmails = \"오늘은 새로 도착한 주요 메일이 없습니다.\";\n} else {\n  for (let i = 0; i < emails.length; i++) {\n    const mail = emails[i].json;\n\n    // 메일 제목\nconst subject = mail.Subject || mail.subject || \"제목 없음\";\n\n// 발신자 정보\nconst from = mail.From || mail.from || \"발신자 정보 없음\";\n\n// 메일 내용 가져오기\n// Gmail 노드 설정에 따라 textPlain, textHtml, body, snippet 중 하나로 들어올 수 있음\nconst body =\n  mail.textPlain ||\n  mail.text ||\n  mail.body ||\n  mail.html ||\n  mail.textHtml ||\n  mail.snippet ||\n  \"내용 없음\";\n\n// 메일 텍스트 조립\ncombinedEmails += `[메일 ${i + 1}]\n제목: ${subject}\n발신자: ${from}\n내용: ${body}\n\n`;\n  }\n}\n\n// 5. 날씨 코드 해석\nconst weatherCodeMap = {\n  0: \"맑음\",\n  1: \"대체로 맑음\",\n  2: \"부분적으로 흐림\",\n  3: \"흐림\",\n  45: \"안개\",\n  48: \"서리 안개\",\n  51: \"약한 이슬비\",\n  53: \"이슬비\",\n  55: \"강한 이슬비\",\n  61: \"약한 비\",\n  63: \"비\",\n  65: \"강한 비\",\n  71: \"약한 눈\",\n  73: \"눈\",\n  75: \"강한 눈\",\n  80: \"약한 소나기\",\n  81: \"소나기\",\n  82: \"강한 소나기\",\n  95: \"뇌우\"\n};\n\nconst current = weatherData.current || {};\n\n// 6. 날씨 텍스트 생성\nconst weatherText = `\n현재 기온: ${current.temperature_2m}℃\n습도: ${current.relative_humidity_2m}%\n날씨 상태: ${weatherCodeMap[current.weather_code] || \"알 수 없음\"}\n`;\n\n// 7. 다음 노드로 전달\nreturn [\n  {\n    json: {\n      weatherRawData: weatherText,\n      emailText: combinedEmails,\n      newsText: newsText,\n      emailCount: emails.length\n    }\n  }\n];"
+        "jsCode": "// 1. Gmail 노드에서 가져온 전체 unread 메일 데이터\nconst allEmails = $('밤사이 도착한 메일 수집').all();\n\n// 어제 00:00 ~ 어제 23:59 메일만 사용\nconst now = new Date();\n\nconst yesterdayStart = new Date(now);\nyesterdayStart.setDate(yesterdayStart.getDate() - 1);\nyesterdayStart.setHours(0, 0, 0, 0);\n\nconst yesterdayEnd = new Date(now);\nyesterdayEnd.setDate(yesterdayEnd.getDate() - 1);\nyesterdayEnd.setHours(23, 59, 59, 999);\n\nconst emails = allEmails.filter(item => {\n  const internalDate = Number(item.json.internalDate);\n  if (!internalDate) return false;\n\n  const received = new Date(internalDate);\n\n  return received >= yesterdayStart && received <= yesterdayEnd;\n});\n\n// 2. 날씨 데이터 가져오기\nconst weatherData = $('서울 날씨 데이터 수집').first().json;\n\n// 3. 뉴스 데이터 가져오기\nconst newsText = $('뉴스 데이터 정리').first().json.promptData;\n\n// 4. 메일 데이터 하나의 텍스트로 합치기\nlet combinedEmails = \"\";\n\nif (emails.length === 0 || !emails[0].json.id) {\n\n  combinedEmails = \"오늘은 새로 도착한 주요 메일이 없습니다.\";\n\n} else {\n\n  for (let i = 0; i < emails.length; i++) {\n\n    const mail = emails[i].json;\n\n    // 메일 제목\n    const subject =\n      mail.Subject ||\n      mail.subject ||\n      \"제목 없음\";\n\n    // 발신자 정보\n    const from =\n      mail.From ||\n      mail.from ||\n      \"발신자 정보 없음\";\n\n    // 메일 본문 / 미리보기\n    const body =\n      mail.textPlain ||\n      mail.text ||\n      mail.body ||\n      mail.html ||\n      mail.textHtml ||\n      mail.snippet ||\n      \"내용 없음\";\n\n    // 실제 수신 시간 표시\n    const receivedTime = new Date(\n      Number(mail.internalDate)\n    ).toLocaleString(\"ko-KR\", {\n      timeZone: \"Asia/Seoul\"\n    });\n\n    // 메일 텍스트 조립\n    combinedEmails += `[메일 ${i + 1}]\n수신시간: ${receivedTime}\n제목: ${subject}\n발신자: ${from}\n내용: ${body}\n\n`;\n\n  }\n}\n\n// 5. 날씨 코드 해석\nconst weatherCodeMap = {\n  0: \"맑음\",\n  1: \"대체로 맑음\",\n  2: \"부분적으로 흐림\",\n  3: \"흐림\",\n  45: \"안개\",\n  48: \"서리 안개\",\n  51: \"약한 이슬비\",\n  53: \"이슬비\",\n  55: \"강한 이슬비\",\n  61: \"약한 비\",\n  63: \"비\",\n  65: \"강한 비\",\n  71: \"약한 눈\",\n  73: \"눈\",\n  75: \"강한 눈\",\n  80: \"약한 소나기\",\n  81: \"소나기\",\n  82: \"강한 소나기\",\n  95: \"뇌우\"\n};\n\nconst current = weatherData.current || {};\n\n// 6. 날씨 텍스트 생성\nconst weatherText = `\n현재 기온: ${current.temperature_2m}℃\n습도: ${current.relative_humidity_2m}%\n날씨 상태: ${weatherCodeMap[current.weather_code] || \"알 수 없음\"}\n`;\n\n// 7. 다음 노드로 전달\nreturn [\n  {\n    json: {\n      weatherRawData: weatherText,\n      emailText: combinedEmails,\n      newsText: newsText,\n      emailCount: emails.length\n    }\n  }\n];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        944,
+        896,
         288
       ],
       "id": "68bbe791-2c0a-43a7-b213-525c25896fa1",
@@ -101,7 +107,7 @@
         "messages": {
           "values": [
             {
-              "content": "=오늘 날짜는 {{ $now.setZone('Asia/Seoul').setLocale('ko').toFormat('M월 d일 cccc') }}이야.\n이 날짜를 활용해서 \"<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\"로 정확하게 시작해 줘.\n\n다음 정보를 기반으로 Telegram HTML 뉴스레터 형식의 아침 브리핑을 작성해줘.\n\n규칙:\n1. 중요한 제목은 반드시 <b>태그</b>로 강조해.\n2. 모바일에서 읽기 쉽도록 문단 사이에 줄바꿈을 충분히 넣어.\n3. 날씨, 주요 메일, 주요 뉴스를 구역별로 나눠.\n4. Telegram HTML에서 지원하지 않는 복잡한 태그는 쓰지 마.\n5. 사용 가능한 HTML 태그는 <b>, <i>, <u>, <code>만 사용하고, 그 외 HTML 태그는 절대 사용하지 마.\n6. 출력에는 <br>, <p>, <div>, <span>, <a> 태그를 절대 사용하지 마. 줄바꿈은 반드시 실제 엔터로만 처리해.\n7. 메일이 없으면 \"오늘은 새로 도착한 주요 메일이 없습니다.\"라고 작성해.\n8. 뉴스 데이터에서 제목이나 내용이 거의 같은 중복 기사는 하나로 합쳐서 작성해.\n9. 사회 뉴스 3개, 경제 뉴스 3개를 각각 구분해서 작성해.\n10. 각 뉴스에는 제목, 요약, 링크를 반드시 포함해.\n11. 전체 응답은 3500자 이내로 작성해.\n\n형식은 아래처럼 맞춰줘.\n\n<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\n\n━━━━━━━━━━━━━━\n\n<b>🌤 오늘의 날씨</b>\n현재 기온:\n날씨 상태:\n습도:\n외출 조언:\n\n━━━━━━━━━━━━━━\n\n<b>📌 오늘의 주요 이메일</b>\n1.\n제목:\n요약:\n\n━━━━━━━━━━━━━━\n\n<b>📰 오늘의 사회 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n━━━━━━━━━━━━━━\n\n<b>💰 오늘의 경제 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n━━━━━━━━━━━━━━\n\n<i>AI Email Assistant</i>\n\n[오늘의 날씨 데이터]\n{{ $json.weatherRawData }}\n\n[오늘의 주요 이메일]\n{{ $json.emailText }}\n\n[오늘의 뉴스 데이터]\n{{ $json.newsText }}"
+              "content": "=오늘 날짜는 {{ $now.setZone('Asia/Seoul').setLocale('ko').toFormat('M월 d일 cccc') }}이야.\n이 날짜를 활용해서 \"<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\"로 정확하게 시작해 줘.\n\n다음 정보를 기반으로 Telegram HTML 뉴스레터 형식의 아침 브리핑을 작성해줘.\n\n규칙:\n1. 중요한 제목은 반드시 <b>태그</b>로 강조해.\n2. 모바일에서 읽기 쉽도록 문단 사이에 줄바꿈을 충분히 넣어.\n3. 날씨, 주요 메일, 주요 뉴스를 구역별로 나눠.\n4. Telegram HTML에서 지원하지 않는 복잡한 태그는 쓰지 마.\n5. 사용 가능한 HTML 태그는 <b>, <i>, <u>, <code>만 사용하고, 그 외 HTML 태그는 절대 사용하지 마.\n6. 출력에는 <br>, <p>, <div>, <span>, <a> 태그를 절대 사용하지 마. 줄바꿈은 반드시 실제 엔터로만 처리해.\n7. 메일이 없으면 \"오늘은 새로 도착한 주요 메일이 없습니다.\"라고 작성해.\n8. 뉴스 데이터에서 제목이나 내용이 거의 같은 중복 기사는 하나로 합쳐서 작성해.\n9. 사회 뉴스 3개, 경제 뉴스 3개를 각각 구분해서 작성해.\n10. 각 뉴스에는 제목, 요약, 링크를 반드시 포함해.\n\n형식은 아래처럼 맞춰줘.\n\n<b>📬 O월 O일 O요일 아침 브리핑입니다.</b>\n\n━━━━━━━━━━━━━━\n\n<b>🌤 오늘의 날씨</b>\n현재 기온:\n날씨 상태:\n습도:\n외출 조언:\n\n━━━━━━━━━━━━━━\n\n<b>📌 오늘의 주요 이메일</b>\n1.\n제목:\n요약:\n\n━━━━━━━━━━━━━━\n\n<b>📰 오늘의 사회 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n━━━━━━━━━━━━━━\n\n<b>💰 오늘의 경제 뉴스</b>\n\n1.\n제목:\n요약:\n링크:\n\n━━━━━━━━━━━━━━\n\n<i>AI Email Assistant</i>\n\n[오늘의 날씨 데이터]\n{{ $json.weatherRawData }}\n\n[오늘의 주요 이메일]\n{{ $json.emailText }}\n\n[오늘의 뉴스 데이터]\n{{ $json.newsText }}"
             }
           ]
         },
@@ -111,11 +117,14 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1.1,
       "position": [
-        1104,
+        1056,
         288
       ],
       "id": "4646d1a2-1019-453c-bf4f-156574573d63",
       "name": "AI로 메일 요약",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googlePalmApi": {
           "id": "gJuoygJO8b5dAmUp",
@@ -136,7 +145,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1600,
+        1520,
         288
       ],
       "id": "da44f7b8-2995-463f-9896-8c7cdf98c3b5",
@@ -183,12 +192,19 @@
             }
           ]
         },
-        "options": {}
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        416,
+        384,
         352
       ],
       "id": "1bb01789-a0c0-427f-9413-33d356f4ae4b",
@@ -199,7 +215,7 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.2,
       "position": [
-        608,
+        576,
         288
       ],
       "id": "a7f24e74-b3f9-4718-8d63-94fe8816a9cd",
@@ -212,7 +228,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        784,
+        736,
         288
       ],
       "id": "09f7a227-e1bf-46fd-b1a0-5b43081b0ec7",
@@ -225,11 +241,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1408,
+        1344,
         288
       ],
       "id": "4b7ab2e5-fece-4f58-b05e-1d64556fe9fd",
-      "name": "텔레그램 오류 방지"
+      "name": "텔레그램 오류 방지",
+      "disabled": true
     },
     {
       "parameters": {
@@ -264,13 +281,20 @@
             }
           ]
         },
-        "options": {}
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        416,
-        192
+        384,
+        208
       ],
       "id": "b1355d8f-ede0-4b6a-8767-d539e1d1bdef",
       "name": "사회 뉴스 API"
@@ -308,6 +332,121 @@
       "id": "976ed549-bb4f-4bf7-b10d-920f149004ce",
       "name": "주말 제외 실행",
       "notes": "주말은 건너뛰고 평일(월~금)에만 실행하도록 필터링합니다."
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "readStatus": "unread"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -304,
+        656
+      ],
+      "id": "9da1e615-7813-45e0-872d-ba097693d57e",
+      "name": "실시간 메일이 왔을때",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "phbBVR7lFu1MJSCo",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst now = Date.now();\n\nconst recentEmails = items.filter(item => {\n  const internalDate = Number(item.json.internalDate);\n  if (!internalDate) return false;\n\n  const diffMinutes = (now - internalDate) / 1000 / 60;\n  return diffMinutes <= 2;\n});\n\nreturn recentEmails;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        656
+      ],
+      "id": "8a6f9d5c-6627-42e2-98a4-927e2159a776",
+      "name": "실시간 메일인지 필터링"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.45.236:8080/predict",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"{{ $json.subject }} {{ $json.textPlain || $json.snippet || '' }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        48,
+        656
+      ],
+      "id": "9041b4ba-6cd9-4e8c-9e68-5493af5ae176",
+      "name": "긴급도 모델 호출"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c902a6f-0d6e-4dda-bbf2-628365a8a0be",
+              "leftValue": "={{ $json.result }}",
+              "rightValue": "urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        224,
+        656
+      ],
+      "id": "e4ac070e-ade6-4a29-bb38-426b743c262f",
+      "name": "긴급 메일인지 확인"
+    },
+    {
+      "parameters": {
+        "chatId": "-1003732812717",
+        "text": "=🚨 긴급 메일 감지\n제목: {{ $('실시간 메일이 왔을때').item.json.subject }}\n\n내용 미리보기:\n{{ $('실시간 메일이 왔을때').item.json.snippet || $('실시간 메일이 왔을때').item.json.textPlain || '' }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        640
+      ],
+      "id": "5297a422-017e-4c3b-b957-7655382e8951",
+      "name": "텔레그램 긴급 알림",
+      "webhookId": "c936db0f-cce1-43bf-ac58-14288bea7fd5",
+      "credentials": {
+        "telegramApi": {
+          "id": "mJ3x5rvWMuJdChpe",
+          "name": "Telegram account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -444,6 +583,50 @@
           }
         ]
       ]
+    },
+    "실시간 메일이 왔을때": {
+      "main": [
+        [
+          {
+            "node": "실시간 메일인지 필터링",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "실시간 메일인지 필터링": {
+      "main": [
+        [
+          {
+            "node": "긴급도 모델 호출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "긴급도 모델 호출": {
+      "main": [
+        [
+          {
+            "node": "긴급 메일인지 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "긴급 메일인지 확인": {
+      "main": [
+        [
+          {
+            "node": "텔레그램 긴급 알림",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -455,7 +638,7 @@
     "timezone": "Asia/Seoul",
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "400bbea7-b610-4b52-8417-0a87eee5fc19",
+  "versionId": "4a21f78f-992a-465a-9b4e-aaedb2b4e0b8",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "dd98064b96a5a6b284827045bc253f1e9cd437cbf0833ef8297e1fe8ac137a0e"
